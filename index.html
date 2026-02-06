@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PikMoney: 财富人生 (V2.8 命运全集)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { margin: 0; background: #1e1e1e; color: white; font-family: 'Microsoft YaHei', sans-serif; overflow: hidden; display: flex; height: 100vh; }
+        
+        /* === 布局系统 (响应式) === */
+        .left-panel { width: 40%; padding: 15px; background: #181818; display: flex; flex-direction: column; border-right: 1px solid #333; overflow-y: auto; z-index: 10; }
+        .right-panel { width: 60%; padding: 15px; background: #222; display: flex; flex-direction: column; position: relative; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; overflow-y: auto; height: auto; min-height: 100vh; }
+            .left-panel { width: 100%; order: 2; height: auto; border-right: none; border-top: 1px solid #333; padding-bottom: 80px; }
+            .right-panel { width: 100%; order: 1; height: 45vh; padding: 10px; flex-shrink: 0; }
+            .screen { padding: 10px; align-items: flex-start; } 
+            .setup-card { margin-top: 20px; padding: 15px; width: 90%; }
+            .chart-box { height: 180px; } 
+            .allocation-chart-container { height: 100px; } 
+        }
+
+        /* === 弹窗画面 === */
+        .screen { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; overflow-y: auto; }
+        .setup-card { background: #222; padding: 30px; border-radius: 15px; border: 1px solid #444; width: 95%; max-width: 650px; text-align: center; box-shadow: 0 0 30px rgba(0,0,0,0.5); margin-bottom: 20px; }
+        
+        /* 头像 */
+        .avatar-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 15px 0; }
+        .avatar-option { font-size: 30px; cursor: pointer; padding: 5px; border: 2px solid #333; border-radius: 50%; background: #111; transition: 0.2s; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; }
+        .avatar-option.selected { border-color: #2ed573; background: #223322; transform: scale(1.1); box-shadow: 0 0 10px rgba(46,213,115,0.3); }
+
+        /* 目标 */
+        .goal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+        .goal-item { background: #333; border: 1px solid #444; border-radius: 8px; padding: 5px; cursor: pointer; }
+        .goal-item.picked { border-color: #f1c40f; background: #443300; }
+        .goal-item span { display: block; font-size: 20px; }
+        .goal-item label { display: block; font-size: 10px; color: #ccc; }
+        .goal-input-box { display: none; background: #111; padding: 8px; border-radius: 5px; border: 1px solid #333; margin-top: 5px; }
+        .goal-input-box.show { display: block; animation: fadeIn 0.3s; }
+
+        /* === 游戏内 UI === */
+        .player-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .player-badge { display: flex; align-items: center; gap: 8px; background: #333; padding: 4px 12px; border-radius: 20px; border: 1px solid #555; }
+        .p-avatar { font-size: 20px; } .p-name { font-weight: bold; color: #2ed573; font-size: 14px; }
+
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; background: #111; padding: 10px; border-radius: 10px; border: 1px solid #333; margin-bottom: 10px; font-size: 12px; }
+        .metric { display: flex; flex-direction: column; align-items: center; }
+        .metric span { color: #888; font-size: 10px; }
+        .metric b { font-size: 16px; color: #2ed573; }
+        .metric b.negative { color: #e74c3c; }
+
+        /* 七阶策略按钮组 */
+        .strategy-scroll-container { overflow-x: auto; white-space: nowrap; padding-bottom: 5px; margin-bottom: 10px; -webkit-overflow-scrolling: touch; }
+        .strategy-scroll-container::-webkit-scrollbar { height: 4px; }
+        .strategy-scroll-container::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+        
+        .strat-btn { display: inline-block; padding: 6px 12px; margin-right: 5px; border-radius: 15px; border: 1px solid transparent; font-size: 11px; cursor: pointer; color: #fff; font-weight: bold; transition: 0.2s; }
+        .strat-btn:hover { transform: translateY(-2px); filter: brightness(1.2); }
+        .s-1 { background: #2c3e50; border-color: #34495e; } .s-2 { background: #2980b9; border-color: #3498db; } .s-3 { background: #27ae60; border-color: #2ecc71; }
+        .s-4 { background: #16a085; border-color: #1abc9c; } .s-5 { background: #f39c12; border-color: #f1c40f; color: #222; } .s-6 { background: #d35400; border-color: #e67e22; } .s-7 { background: #c0392b; border-color: #e74c3c; }
+
+        .allocation-chart-container { height: 120px; width: 100%; display: flex; justify-content: center; margin-bottom: 5px; }
+
+        .input-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+        .input-item { display: flex; flex-direction: column; align-items: center; background: #222; padding: 5px; border-radius: 8px; border: 1px solid #333; }
+        .input-item:focus-within { border-color: #2ed573; background: #2a2a2a; }
+        input[type="number"] { width: 100%; background: transparent; border: none; color: #fff; text-align: center; font-size: 14px; font-weight: bold; }
+        input[type="number"]:focus { outline: none; }
+        .pik-icon { width: 22px; height: 22px; margin-bottom: 2px; }
+
+        .chart-box { height: 50%; background: #111; border-radius: 10px; padding: 10px; margin-bottom: 10px; border: 1px solid #333; }
+        canvas#gameCanvas { flex-grow: 1; background: #181818; border-radius: 10px; width: 100%; border: 1px solid #333; min-height: 80px; }
+        
+        .timeline-container { position: absolute; bottom: 10px; left: 10px; right: 10px; height: 60px; background: rgba(0,0,0,0.8); border-radius: 10px; display: flex; align-items: center; padding: 0 10px; overflow-x: auto; border: 1px solid #444; }
+        .t-goal { min-width: 50px; height: 45px; background: #333; border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-right: 15px; position: relative; border: 1px solid #555; opacity: 0.6; transition: 0.3s; flex-shrink: 0; }
+        .t-goal.active { opacity: 1; border-color: #f1c40f; box-shadow: 0 0 10px gold; transform: scale(1.05); z-index: 10; background: #222; }
+        .t-goal.done { background: #27ae60; border-color: #fff; opacity: 1; color: #fff; }
+        .t-year-badge { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); background: #000; color: #aaa; font-size: 9px; padding: 1px 4px; border-radius: 4px; border: 1px solid #555; white-space: nowrap; }
+        .t-cost-badge { font-size: 9px; color: #aaa; margin-top: 2px; }
+
+        .btn-main { background: #27ae60; color: white; border: none; padding: 12px; border-radius: 8px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 5px; font-size: 15px; }
+        .btn-main:disabled { background: #444; color: #888; cursor: not-allowed; }
+        .btn-word { background: #3498db; }
+        .btn-replay { background: #e67e22; }
+        .btn-rewind { background: #c0392b; font-size: 12px; padding: 8px; margin-top: 8px; }
+    </style>
+</head>
+<body>
+
+    <div id="setup-screen" class="screen">
+        <div class="setup-card">
+            <h2 style="color:#2ed573; margin-bottom: 15px;">PikMoney 财富指挥官</h2>
+            <div style="border-bottom: 1px solid #444; padding-bottom: 15px; margin-bottom: 15px;">
+                <div style="display:flex; justify-content:center; gap:10px; margin-bottom:10px;">
+                    <div><label style="color:#aaa; font-size:12px;">代号</label><br><input type="text" id="player-name" value="理财练习生" style="background:#111; border:1px solid #555; color:white; padding:5px; text-align:center; width:90px;"></div>
+                    <div><label style="color:#aaa; font-size:12px;">年限(1-40)</label><br><input type="number" id="game-duration" value="20" min="1" max="40" style="background:#111; border:1px solid #555; color:#2ed573; padding:5px; text-align:center; width:50px; font-weight:bold;"></div>
+                </div>
+                <div class="avatar-grid" id="avatar-container"></div>
+                <div style="display:flex; justify-content:center; gap:15px; margin-top:10px;">
+                    <span>初始: <input type="number" id="init-wealth" value="100" style="width:40px; background:transparent; color:#2ed573; border:none; border-bottom:1px solid #555; text-align:center;"> 万</span>
+                    <span>年结余: <input type="number" id="annual-savings" value="20" style="width:40px; background:transparent; color:#2ed573; border:none; border-bottom:1px solid #555; text-align:center;"> 万</span>
+                </div>
+                <div style="display:flex; justify-content:center; gap:15px; margin-top:10px; background:#111; padding:8px; border-radius:8px;">
+                    <span>💸 通胀率: <input type="number" id="inflation-rate" value="3" style="width:30px; background:transparent; color:#e74c3c; border:none; border-bottom:1px solid #555; text-align:center;">%</span>
+                    <span>📈 收入增长: <input type="number" id="income-growth" value="5" style="width:30px; background:transparent; color:#f1c40f; border:none; border-bottom:1px solid #555; text-align:center;">%</span>
+                </div>
+            </div>
+            <div>
+                <p style="font-size:12px; color:#aaa;">设定目标 (最多5个)</p>
+                <div class="goal-grid" id="goal-pool"></div>
+                <div class="goal-input-container" id="selected-goals-container"></div>
+                <button class="btn-main" onclick="finishSetup()" style="margin-top:20px;">🚀 启动模拟</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="left-panel">
+        <div class="player-header">
+            <div class="player-badge"><span class="p-avatar" id="disp-avatar">👨‍💼</span><span class="p-name" id="disp-name">玩家</span></div>
+            <div style="font-size:11px; color:#666;">命运全集 V2.8</div>
+        </div>
+        <div class="dashboard">
+            <div class="metric"><span>总资产</span><b id="wealth-display">0</b></div>
+            <div class="metric"><span>当年收益</span><b id="roi-display">0%</b></div>
+            <div class="metric"><span>年份</span><b id="round-display">0/20</b></div>
+            <div class="metric" style="grid-column:span 3; border-top:1px solid #333; padding-top:5px; flex-direction:row; justify-content:space-between;">
+                <span>未分配:</span><b id="remain-pct" style="color:white;">100%</b>
+            </div>
+        </div>
+        <div class="allocation-chart-container"><canvas id="allocationChart"></canvas></div>
+        <div class="strategy-scroll-container">
+            <button class="strat-btn s-1" onclick="applyStrategy(1)">🛡️ 保守型</button><button class="strat-btn s-2" onclick="applyStrategy(2)">📘 偏保守</button><button class="strat-btn s-3" onclick="applyStrategy(3)">📗 稳健型</button><button class="strat-btn s-4" onclick="applyStrategy(4)">⚖️ 平衡型</button><button class="strat-btn s-5" onclick="applyStrategy(5)">🦁 乐观型</button><button class="strat-btn s-6" onclick="applyStrategy(6)">🚀 进取型</button><button class="strat-btn s-7" onclick="applyStrategy(7)">🔥 激进型</button>
+        </div>
+        <div id="event-log" style="font-size:12px; color:#f1c40f; text-align:center; margin-bottom:5px; background:#222; padding:8px; border-radius:5px; min-height:35px; display:flex; align-items:center; justify-content:center; line-height:1.3;">请配置资产...</div>
+        <div class="input-group" id="pikmin-inputs"></div>
+        <button id="exec-btn" class="btn-main" onclick="nextRound()">执行决策</button>
+        <button class="btn-main btn-rewind" onclick="rewind()">⏪ 回溯一年</button>
+    </div>
+
+    <div class="right-panel">
+        <div class="chart-box"><canvas id="liveChart"></canvas></div>
+        <canvas id="gameCanvas"></canvas>
+        <div class="timeline-container" id="timeline"></div>
+    </div>
+
+    <div id="report-screen" class="screen" style="display:none;">
+        <div class="setup-card" style="max-width:700px;">
+            <h2 style="color:#f1c40f;">🏆 <span id="report-duration"></span>年 模拟报告</h2>
+            <div style="height:200px; width:100%; background:#111; padding:10px; border-radius:10px; margin:15px 0;"><canvas id="finalChart"></canvas></div>
+            <div id="final-stats" style="text-align:left; margin-bottom:20px; font-size:13px; line-height:1.6;"></div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn-main btn-word" onclick="downloadWord()">📄 下载 Word 报告</button>
+                <button class="btn-main btn-replay" onclick="replayGame()">🔄 重开一局</button>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const avatars = [{id:'m1',icon:'👨‍💼'},{id:'f1',icon:'👩‍💼'},{id:'m2',icon:'🧔'},{id:'f2',icon:'👩‍💻'},{id:'r1',icon:'🤖'},{id:'a1',icon:'🦊'},{id:'a2',icon:'🐼'},{id:'a3',icon:'🦁'},{id:'a4',icon:'🦄'},{id:'a5',icon:'👽'}];
+    const assets = { crypto:{name:"数字币",color:"#FF3333",roi:[-0.6,1.5]}, stock:{name:"股票",color:"#FF8800",roi:[-0.2,0.4]}, gold:{name:"黄金",color:"#FFEE00",roi:[-0.1,0.2]}, estate:{name:"房产",color:"#00FF00",roi:[0.02,0.12]}, bond:{name:"债券",color:"#00CCFF",roi:[0.01,0.06]}, insur:{name:"保险",color:"#5500FF",roi:[0.02,0.03]}, cash:{name:"现金",color:"#AA00FF",roi:[0,0.02]} };
+    const goalPool = [{id:'car',icon:'🚗',name:'买车',defCost:30,defYear:3},{id:'house',icon:'🏠',name:'买房',defCost:500,defYear:10},{id:'marry',icon:'💍',name:'结婚',defCost:50,defYear:5},{id:'baby',icon:'👶',name:'育儿',defCost:30,defYear:6},{id:'edu',icon:'🎓',name:'留学',defCost:100,defYear:8},{id:'biz',icon:'💼',name:'创业',defCost:200,defYear:12},{id:'travel',icon:'✈️',name:'环游',defCost:80,defYear:15},{id:'retire',icon:'🌴',name:'养老',defCost:1000,defYear:20},{id:'yacht',icon:'🛳️',name:'游艇',defCost:500,defYear:18},{id:'donate',icon:'❤️',name:'慈善',defCost:50,defYear:19}];
+    
+    // === 45种完整不重复事件库 ===
+    const fullEventPool = [
+        // 1-10 职业
+        {id:1, msg:"💼 获得专业认证(CPA/CFA)，收入增长率永久+2%！", effect:(p,r)=>{p.incomeGrowth+=0.02;return 0;}},
+        {id:2, msg:"💼 公司业绩爆发，发放年终奖 15 万！", effect:(p,r)=>15},
+        {id:3, msg:"💼 晋升部门总监，年结余永久增加 40%！", effect:(p,r)=>{p.savings*=1.4;return 0;}},
+        {id:4, msg:"📉 公司重组裁员，你被迫离职，今年无收入结余。", effect:(p,r)=>{let l=p.savings;p.savings=0;return -l;}},
+        {id:5, msg:"💼 开启副业成功，额外获利 25 万！", effect:(p,r)=>25},
+        {id:6, msg:"💼 职业倦怠期，申请停薪留职半年，年结余减半。", effect:(p,r)=>{let l=p.savings*0.5;p.savings*=0.5;return -l;}},
+        {id:7, msg:"💼 被竞争对手高薪挖角，年结余翻倍！", effect:(p,r)=>{p.savings*=2;return 0;}},
+        {id:8, msg:"📉 行业进入寒冬，收入增长率降为 0%。", effect:(p,r)=>{p.incomeGrowth=0;return 0;}},
+        {id:9, msg:"💼 早期投资的初创公司上市，获得分红 60 万！", effect:(p,r)=>60},
+        {id:10, msg:"💼 社保政策调整，个人缴纳比例上升，年结余减少 10%。", effect:(p,r)=>{p.savings*=0.9;return 0;}},
+        // 11-20 市场
+        {id:11, msg:"📈 史诗级大牛市！股票资产额外暴涨 50%！", effect:(p,r)=>p.wealth*r.stock*0.5},
+        {id:12, msg:"📉 全球金融海啸！股票与数字币资产腰斩(-50%)！", effect:(p,r)=> -p.wealth*(r.stock+r.crypto)*0.5},
+        {id:13, msg:"🏠 城市规划红利，名下房产价值大涨 30%！", effect:(p,r)=>p.wealth*r.estate*0.3},
+        {id:14, msg:"📉 债券违约潮蔓延，债券资产损失 40%。", effect:(p,r)=> -p.wealth*r.bond*0.4},
+        {id:15, msg:"🚀 加密货币狂热，币圈资产翻倍(+100%)！", effect:(p,r)=>p.wealth*r.crypto*1.0},
+        {id:16, msg:"🏦 央行大幅降息，债券价格上涨 25%。", effect:(p,r)=>p.wealth*r.bond*0.25},
+        {id:17, msg:"📉 房地产泡沫破裂，房产资产缩水 35%。", effect:(p,r)=> -p.wealth*r.estate*0.35},
+        {id:18, msg:"🥇 避险情绪高涨，黄金资产上涨 40%。", effect:(p,r)=>p.wealth*r.gold*0.4},
+        {id:19, msg:"📉 恶性通缩来袭，资产估值普遍下跌 15%。", effect:(p,r)=> -p.wealth*0.15},
+        {id:20, msg:"🤖 AI 技术突破，持有科技股(股票)资产增加 25%。", effect:(p,r)=>p.wealth*r.stock*0.25},
+        // 21-30 家庭
+        {id:21, msg:"💍 举办豪华婚礼，支出 25 万。", effect:(p,r)=> -25},
+        {id:22, msg:"👶 喜得贵子/千金，家庭开支增加，年结余减少 3 万。", effect:(p,r)=>{p.savings-=3;return -3;}},
+        {id:23, msg:"👶👶 双胞胎降临！开支剧增，年结余减少 6 万。", effect:(p,r)=>{p.savings-=6;return -6;}},
+        {id:24, msg:"💔 婚姻破裂离婚，财产分割损失 25% 总资产！", effect:(p,r)=> -p.wealth*0.25},
+        {id:25, msg:"🏠 房屋进行豪华装修，支出 35 万。", effect:(p,r)=> -35},
+        {id:26, msg:"🚗 购买豪车提升面子，支出 50 万。", effect:(p,r)=> -50},
+        {id:27, msg:"🎁 获得远房亲戚遗产 100 万元！", effect:(p,r)=>100},
+        {id:28, msg:"💸 遭遇电信诈骗，被骗走 20 万元。", effect:(p,r)=> -20},
+        {id:29, msg:"🍀 购买彩票中大奖！获得 60 万元。", effect:(p,r)=>60},
+        {id:30, msg:"🎓 子女获得全额奖学金，省下教育金 30 万！", effect:(p,r)=>30},
+        // 31-40 意外 (保险重灾区)
+        {id:31, msg:"🏥 家人突发重病，需支付 80 万医疗费。", checkInsur:true, baseLoss:80},
+        {id:32, msg:"🌪️ 房屋遭遇台风受损，维修费 30 万。", checkInsur:true, baseLoss:30},
+        {id:33, msg:"🔥 家中意外失火，财产损失 60 万。", checkInsur:true, baseLoss:60},
+        {id:34, msg:"🚗 发生严重交通事故，赔偿对方 40 万。", checkInsur:true, baseLoss:40},
+        {id:35, msg:"🦷 全家进行牙齿矫正与种植，花费 10 万 (社保不报)。", checkInsur:false, effect:(p,r)=> -10},
+        {id:36, msg:"⚖️ 卷入民事诉讼，律师费及赔偿 25 万。", checkInsur:true, baseLoss:25},
+        {id:37, msg:"🐶 宠物生重病手术，花费 5 万。", checkInsur:false, effect:(p,r)=> -5},
+        {id:38, msg:"🌩️ 遭遇入室盗窃，贵重物品丢失 15 万。", checkInsur:true, baseLoss:15},
+        {id:39, msg:"🦠 感染病毒住院，误工费及自费药 15 万。", checkInsur:true, baseLoss:15},
+        {id:40, msg:"🆔 身份被盗用背负债务，损失 20 万。", checkInsur:false, effect:(p,r)=> -20},
+        // 41-45 黑天鹅
+        {id:41, msg:"🌍 局部战争爆发！资产缩水 20%，但黄金涨 30%。", effect:(p,r)=> -p.wealth*0.2 + p.wealth*r.gold*0.3},
+        {id:42, msg:"🌡️ 极端气候导致粮价飞涨，生活成本激增，年结余减半。", effect:(p,r)=>{let l=p.savings*0.5;p.savings*=0.5;return -l;}},
+        {id:43, msg:"🤖 职位被 AI 取代，被迫转行，收入增长率变负 (-2%)。", effect:(p,r)=>{p.incomeGrowth= -0.02;return 0;}},
+        {id:44, msg:"🚀 商业航天大降价，太空基金(股票)暴涨 200%！", effect:(p,r)=>p.wealth*r.stock*2.0},
+        {id:45, msg:"🏛️ 政府发放全民基本收入(UBI)，每年额外获 8 万元。", effect:(p,r)=>{p.savings+=8;return 8;}}
+    ];
+
+    let player = {name:"玩家",avatar:avatars[0],wealth:0,savings:0,inflation:0.03,incomeGrowth:0.05};
+    let gameState = {round:0,maxRound:20,goals:[],history:[],chart:null,pieChart:null,finalChart:null,usedEvents:new Set(),yearlyLog:[]};
+    let selectedGoalIds = new Set();
+
+    function init() {
+        const avContainer = document.getElementById('avatar-container');
+        avatars.forEach((av,i)=> avContainer.innerHTML+=`<div class="avatar-option ${i===0?'selected':''}" onclick="selectAvatar('${av.id}',this)">${av.icon}</div>`);
+        const poolDiv = document.getElementById('goal-pool');
+        goalPool.forEach(g=> poolDiv.innerHTML+=`<div class="goal-item" onclick="toggleGoal('${g.id}',this)"><span>${g.icon}</span><label>${g.name}</label></div>`);
+        const inputs = document.getElementById('pikmin-inputs');
+        Object.keys(assets).forEach(k=>{
+            const icon = `<svg viewBox="0 0 100 100" class="pik-icon"><circle cx="50" cy="50" r="40" fill="${assets[k].color}"/><path d="M50 10 Q50 0 60 5" stroke="#2ecc71" stroke-width="5" fill="none"/></svg>`;
+            inputs.innerHTML+=`<div class="input-item">${icon}<label style="color:#aaa;font-size:10px;">${assets[k].name}</label><input type="number" id="i-${k}" value="0" oninput="validateInput()"></div>`;
+        });
+        initPieChart();
+        loadData();
+    }
+
+    function applyStrategy(level) {
+        Object.keys(assets).forEach(k => document.getElementById(`i-${k}`).value = 0);
+        let config = {};
+        switch(level) {
+            case 1: config = {cash:40, bond:30, insur:30}; break; 
+            case 2: config = {cash:20, bond:40, insur:20, gold:10, estate:10}; break; 
+            case 3: config = {bond:30, estate:30, gold:10, stock:10, insur:10, cash:10}; break; 
+            case 4: config = {stock:20, estate:20, bond:20, gold:10, insur:10, cash:10, crypto:10}; break; 
+            case 5: config = {stock:40, estate:20, crypto:10, gold:10, bond:10, cash:10}; break; 
+            case 6: config = {stock:50, crypto:20, estate:10, gold:10, cash:10}; break; 
+            case 7: config = {crypto:40, stock:40, estate:10, cash:10}; break; 
+        }
+        Object.keys(config).forEach(k => document.getElementById(`i-${k}`).value = config[k]);
+        validateInput();
+    }
+
+    function selectAvatar(id,el){document.querySelectorAll('.avatar-option').forEach(e=>e.classList.remove('selected'));el.classList.add('selected');}
+    function toggleGoal(id,el){
+        if(selectedGoalIds.has(id)){selectedGoalIds.delete(id);el.classList.remove('picked');document.getElementById(`conf-${id}`).remove();}
+        else{
+            if(selectedGoalIds.size>=5)return alert("最多5个");selectedGoalIds.add(id);el.classList.add('picked');
+            const g=goalPool.find(x=>x.id===id);
+            document.getElementById('selected-goals-container').innerHTML+=`<div class="goal-input-box show" id="conf-${id}"><strong style="color:#2ed573">${g.icon} ${g.name}</strong><div style="display:flex;gap:5px;margin-top:5px;font-size:12px;align-items:center;">金额:<input type="number" id="cost-${id}" value="${g.defCost}" style="width:40px;background:#222;border:1px solid #444;color:white;">万 年份:<input type="number" id="year-${id}" value="${g.defYear}" style="width:30px;background:#222;border:1px solid #444;color:white;">年</div></div>`;
+        }
+    }
+
+    function finishSetup(){
+        saveData();
+        player.name=document.getElementById('player-name').value;
+        const sId=document.querySelector('.avatar-option.selected').getAttribute('onclick').match(/'(.*?)'/)[1];
+        player.avatar=avatars.find(a=>a.id===sId);
+        player.wealth=Number(document.getElementById('init-wealth').value);
+        player.savings=Number(document.getElementById('annual-savings').value);
+        player.inflation = Number(document.getElementById('inflation-rate').value) / 100;
+        player.incomeGrowth = Number(document.getElementById('income-growth').value) / 100;
+        let d=Number(document.getElementById('game-duration').value);
+        gameState.maxRound=(d<1?1:(d>40?40:d));
+        gameState.goals=[]; 
+        selectedGoalIds.forEach(id=>{
+            let y=Number(document.getElementById(`year-${id}`).value);
+            if(y > gameState.maxRound) y = gameState.maxRound; if(y < 1) y = 1;
+            gameState.goals.push({id:id,icon:goalPool.find(x=>x.id===id).icon,name:goalPool.find(x=>x.id===id).name,cost:Number(document.getElementById(`cost-${id}`).value),year:y,done:false});
+        });
+        gameState.goals.sort((a,b)=>a.year-b.year);
+        document.getElementById('setup-screen').style.display='none'; document.getElementById('report-screen').style.display='none';
+        document.getElementById('disp-name').innerText=player.name; document.getElementById('disp-avatar').innerText=player.avatar.icon;
+        document.getElementById('wealth-display').innerText=Math.floor(player.wealth); document.getElementById('report-duration').innerText=gameState.maxRound;
+        gameState.round=0; gameState.history=[]; gameState.usedEvents=new Set(); gameState.yearlyLog=[];
+        
+        initLineChart(); renderTimeline(); validateInput(); spawnPikmins({});
+    }
+
+    function validateInput(){
+        let total=0; let pData=[]; Object.keys(assets).forEach(k=>{let v=Number(document.getElementById(`i-${k}`).value||0);total+=v;pData.push(v);});
+        gameState.pieChart.data.datasets[0].data=pData; gameState.pieChart.update();
+        document.getElementById('remain-pct').innerText=(100-total)+"%";
+        const btn=document.getElementById('exec-btn');
+        btn.disabled=(total!==100); btn.style.background=(total===100?"#27ae60":"#444"); btn.innerText=(total===100?"执行决策":"分配未完成");
+    }
+
+    function nextRound(){
+        if(gameState.round>=gameState.maxRound)return showReport();
+        let ratios={}; Object.keys(assets).forEach(k=>ratios[k]=Number(document.getElementById(`i-${k}`).value)/100);
+        
+        gameState.history.push({wealth:player.wealth, savings:player.savings, round:gameState.round, chartData:[...gameState.chart.data.datasets[0].data], usedEvents:new Set(gameState.usedEvents), goals:JSON.parse(JSON.stringify(gameState.goals)), yearlyLog:JSON.parse(JSON.stringify(gameState.yearlyLog))});
+
+        let startW = player.wealth;
+        let invested = player.wealth + player.savings;
+        player.wealth = invested;
+
+        let log = ""; let eLog = ""; let gLog = "";
+
+        // === 必然发生且不重复事件逻辑 ===
+        let available = fullEventPool.filter(e => !gameState.usedEvents.has(e.id));
+        if(available.length > 0) {
+            let idx = Math.floor(Math.random() * available.length);
+            let evt = available[idx];
+            gameState.usedEvents.add(evt.id); 
+
+            let change = 0;
+            let msg = evt.msg;
+
+            if(evt.checkInsur) {
+                // 20%保险配置可抵扣90%损失
+                let cover = Math.min(ratios.insur / 0.2, 1.0);
+                let loss = evt.baseLoss * (1 - cover * 0.9);
+                change = -loss;
+                if(cover > 0.1) msg += ` (🛡️ 保险赔付成功，仅损失 ${loss.toFixed(1)}万)`;
+                else msg += ` (⚠️ 无保险，全额损失 ${evt.baseLoss}万)`;
+            } else {
+                change = evt.effect(player, ratios);
+            }
+            player.wealth += change;
+            log = msg; eLog = msg;
+        } else {
+            log = "📅 今年风平浪静，无特殊事件。";
+            eLog = "无";
+        }
+
+        // 市场波动
+        Object.keys(assets).forEach(k=>{
+            let r=Math.random()*(assets[k].roi[1]-assets[k].roi[0])+assets[k].roi[0];
+            player.wealth+=(player.wealth*ratios[k]*r);
+        });
+
+        let roi = 0; if(invested > 0) roi = ((player.wealth - invested) / invested) * 100;
+        
+        gameState.goals.forEach(g=>{
+            if(g.year===(gameState.round+1)&&!g.done){
+                const el=document.getElementById(`t-${g.year}`); el.classList.add('active');
+                if(player.wealth>=g.cost){ player.wealth-=g.cost; g.done=true; el.classList.add('done'); log+=` 🎉 达成${g.name}!`; gLog=`达成${g.name}`; }
+                else{ el.style.opacity=0.3; log+=` 😭 错过${g.name}`; gLog=`错过${g.name}`; }
+            }
+        });
+
+        player.savings = player.savings * (1 + player.incomeGrowth);
+        gameState.goals.forEach(g => { if(!g.done) g.cost = g.cost * (1 + player.inflation); });
+        renderTimeline();
+
+        gameState.round++;
+        gameState.yearlyLog.push({year:gameState.round, start:Math.floor(startW), end:Math.floor(player.wealth), roi: roi.toFixed(1) + "%", event:eLog, goal:gLog});
+
+        document.getElementById('wealth-display').innerText=Math.floor(player.wealth);
+        const roiEl = document.getElementById('roi-display'); roiEl.innerText = roi.toFixed(1) + "%"; roiEl.className = roi >= 0 ? '' : 'negative';
+        document.getElementById('round-display').innerText=gameState.round+"/"+gameState.maxRound;
+        document.getElementById('event-log').innerText=log;
+        
+        gameState.chart.data.datasets[0].data[gameState.round]=player.wealth; 
+        gameState.chart.update(); 
+        spawnPikmins(ratios);
+
+        if(gameState.round===gameState.maxRound) setTimeout(showReport,1000);
+    }
+
+    function rewind(){
+        if(gameState.history.length===0)return alert("已到原点");
+        let p=gameState.history.pop(); player.wealth=p.wealth; player.savings=p.savings; gameState.round=p.round; gameState.usedEvents=p.usedEvents; gameState.goals=p.goals; gameState.yearlyLog=p.yearlyLog;
+        for(let i=gameState.round+1;i<=gameState.maxRound;i++)gameState.chart.data.datasets[0].data[i]=null; gameState.chart.update();
+        document.getElementById('wealth-display').innerText=Math.floor(player.wealth); 
+        document.getElementById('round-display').innerText=gameState.round+"/"+gameState.maxRound; 
+        document.getElementById('roi-display').innerText="-";
+        document.getElementById('event-log').innerText="时光倒流...";
+        renderTimeline(); 
+        gameState.goals.forEach(g=>{if(g.done)document.getElementById(`t-${g.year}`).classList.add('done');});
+    }
+
+    function initLineChart(){ const ctx=document.getElementById('liveChart').getContext('2d'); if(gameState.chart)gameState.chart.destroy(); let l=Array.from({length:gameState.maxRound+1},(_,i)=>`Y${i}`); let d=new Array(gameState.maxRound+1).fill(null); d[0]=player.wealth; gameState.chart=new Chart(ctx,{type:'line',data:{labels:l,datasets:[{label:'资产',data:d,borderColor:'#2ed573',backgroundColor:'rgba(46,213,115,0.1)',tension:0.2,fill:true}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#666'},grid:{color:'#222'}},y:{ticks:{color:'#666'},grid:{color:'#222'}}}}}); }
+    function initPieChart(){const ctx=document.getElementById('allocationChart').getContext('2d');gameState.pieChart=new Chart(ctx,{type:'doughnut',data:{labels:Object.values(assets).map(a=>a.name),datasets:[{data:[0,0,0,0,0,0,0],backgroundColor:Object.values(assets).map(a=>a.color),borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},cutout:'60%'}});}
+    function renderTimeline(){ document.getElementById('timeline').innerHTML = gameState.goals.map(g => `<div class="t-goal ${g.done?'done':''}" id="t-${g.year}"><div class="t-year-badge">Y${g.year}</div>${g.icon}<div class="t-cost-badge">${Math.round(g.cost)}w</div></div>`).join(''); }
+    const canvas=document.getElementById('gameCanvas'); const ctx=canvas.getContext('2d'); let sprites=[];
+    class Sprite{constructor(c){this.x=Math.random()*canvas.width;this.y=Math.random()*canvas.height;this.c=c;this.vx=(Math.random()-0.5)*3;this.vy=(Math.random()-0.5)*3;}draw(){ctx.fillStyle=this.c;ctx.beginPath();ctx.arc(this.x,this.y,3,0,Math.PI*2);ctx.fill();ctx.fillStyle="white";ctx.beginPath();ctx.arc(this.x-1,this.y-1,1,0,Math.PI*2);ctx.fill();}update(){this.x+=this.vx;this.y+=this.vy;if(this.x<0||this.x>canvas.width)this.vx*=-1;if(this.y<0||this.y>canvas.height)this.vy*=-1;this.draw();}}
+    function spawnPikmins(r){canvas.width=canvas.parentElement.offsetWidth;canvas.height=canvas.parentElement.offsetHeight;sprites=[];Object.keys(assets).forEach(k=>{for(let i=0;i<(r[k]||0)*50;i++)sprites.push(new Sprite(assets[k].color));});}
+    function animate(){ctx.clearRect(0,0,canvas.width,canvas.height);sprites.forEach(s=>s.update());requestAnimationFrame(animate);}
+    function showReport(){document.getElementById('report-screen').style.display='flex';const ctxF=document.getElementById('finalChart').getContext('2d');if(gameState.finalChart)gameState.finalChart.destroy();gameState.finalChart=new Chart(ctxF,{type:'line',data:gameState.chart.data,options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#666'}},y:{ticks:{color:'#666'}}}}});let d=gameState.goals.filter(g=>g.done).length;let adv=player.wealth<0?"破产风险！":(d===gameState.goals.length?"完美达成！":"部分未达成。");document.getElementById('final-stats').innerHTML=`<p><b>${player.name} (${player.avatar.icon})</b></p><p>最终资产: <span style="color:#2ed573">${Math.floor(player.wealth)}万</span></p><p>建议: ${adv}</p>`;}
+    function downloadWord(){const rows=gameState.yearlyLog.map(l=>`<tr><td>${l.year}</td><td>${l.start}万</td><td>${l.end}万</td><td>${l.roi}</td><td>${l.event}</td><td>${l.goal}</td></tr>`).join('');const img=gameState.finalChart.toBase64Image();const html=`<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'></head><body><h1 style="text-align:center">PikMoney 报告</h1><img src="${img}" width="500"/><table border="1" style="width:100%;border-collapse:collapse;text-align:center;"><tr><th>年</th><th>初</th><th>末</th><th>收益率</th><th>事件</th><th>目标</th></tr>${rows}</table></body></html>`;const blob=new Blob([html],{type:'application/msword'});const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download="报告.doc";link.click();}
+    function saveData(){localStorage.setItem('pik_v2_8',JSON.stringify({name:document.getElementById('player-name').value,avatarId:document.querySelector('.avatar-option.selected').getAttribute('onclick').match(/'(.*?)'/)[1],initW:document.getElementById('init-wealth').value,annSav:document.getElementById('annual-savings').value,dur:document.getElementById('game-duration').value}));}
+    function loadData(){const d=JSON.parse(localStorage.getItem('pik_v2_8'));if(d){document.getElementById('player-name').value=d.name;document.getElementById('init-wealth').value=d.initW;document.getElementById('annual-savings').value=d.annSav;document.getElementById('game-duration').value=d.dur;const t=Array.from(document.querySelectorAll('.avatar-option')).find(e=>e.getAttribute('onclick').includes(d.avatarId));if(t)t.click();}}
+    function replayGame(){document.getElementById('report-screen').style.display='none';document.getElementById('setup-screen').style.display='flex';}
+
+    init(); animate();
+</script>
+</body>
+</html>
